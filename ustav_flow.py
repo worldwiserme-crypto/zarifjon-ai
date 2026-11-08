@@ -47,6 +47,21 @@ def setup(bot) -> None:
     _bot = bot
 
 
+def _template_path(filename: str) -> str:
+    """Shablonni avval templates/ papkasidan, topilmasa loyiha ildizidan qidiradi.
+    Topilmasa — mavjud .docx fayllar ro'yxati bilan aniq xato beradi."""
+    base = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(TEMPLATES_DIR, filename), os.path.join(base, filename)):
+        if os.path.isfile(p):
+            return p
+    found = []
+    for root, _dirs, files in os.walk(base):
+        found += [os.path.relpath(os.path.join(root, f), base) for f in files if f.lower().endswith(".docx")]
+    raise FileNotFoundError(
+        f"Shablon topilmadi: {filename}. Qidirilgan joylar: templates/ va ildiz. "
+        f"Loyihadagi .docx fayllar: {found or 'yo`q'}")
+
+
 def _price_text(n: int) -> str:
     return f"{n:,}".replace(",", " ") + " so'm"
 
@@ -137,8 +152,8 @@ async def _process(tg_id: int, data: dict):
         with tempfile.TemporaryDirectory(prefix="ustav_") as tmp:
             q_path, u_path = await asyncio.to_thread(
                 render_package, data,
-                os.path.join(TEMPLATES_DIR, "qaror_shablon.docx"),
-                os.path.join(TEMPLATES_DIR, "ustav_shablon.docx"), tmp)
+                _template_path("qaror_shablon.docx"),
+                _template_path("ustav_shablon.docx"), tmp)
             q_pdf, q_imgs = await render_pdf_and_preview(q_path)
             u_pdf, u_imgs = await render_pdf_and_preview(u_path)
             with open(q_path, "rb") as f:
