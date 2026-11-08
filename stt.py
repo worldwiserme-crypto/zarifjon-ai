@@ -96,6 +96,11 @@ async def transcribe(wav: bytes) -> tuple[str, list[str]]:
                         data = json.loads(body)
                         langs = [l.get("code", "") for l in (data.get("languages") or []) if isinstance(l, dict)]
                         return (data.get("text") or "").strip(), langs
+                    low = body.lower()
+                    if resp.status == 402 or "insufficient_quota" in low or "credit_balance_exhausted" in low \
+                            or "billing" in low and resp.status in (400, 429):
+                        logger.error(f"STT: OpenAI hisobida mablag' tugagan ({resp.status}): {body[:200]}")
+                        raise STTError("OpenAI hisobida mablag' tugadi. platform.openai.com → Billing orqali to'ldiring.")
                     if resp.status == 400:
                         last_400 = body[:300]
                         logger.warning(f"STT 400 (lang={with_lang}, hints={with_hints}): {last_400}")
