@@ -39,6 +39,7 @@ from preview import generate_preview
 from payment_fsm import payment_router
 from admin_panel import admin_router
 from ustav_flow import ustav_router
+from ai_flow import ai_router
 from security import validate_init_data
 
 logging.basicConfig(level=logging.INFO)
@@ -50,6 +51,7 @@ router = Router()
 dp.include_router(admin_router)
 dp.include_router(payment_router)
 dp.include_router(ustav_router)
+dp.include_router(ai_router)
 dp.include_router(router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
