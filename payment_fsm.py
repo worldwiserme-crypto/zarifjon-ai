@@ -3,6 +3,7 @@ import html
 import logging
 import os
 from datetime import datetime
+from typing import Callable
 
 from aiogram import Router, F, Bot
 from aiogram.types import CallbackQuery, Message, InlineKeyboardMarkup, InlineKeyboardButton
@@ -17,6 +18,10 @@ payment_router = Router(name="p2p_payment")
 
 CARD_NUMBER = os.getenv("CARD_NUMBER", "8600 1234 5678 9012")
 CARD_HOLDER = os.getenv("CARD_HOLDER", "Eshmatov T.")
+
+# bot.py shu yerga o'rnatadi: foydalanuvchining kutayotgan hujjati narxini qaytaradi
+# (obektivka — DOC_PRICE, ustav paketi — USTAV_PRICE)
+price_for: Callable[[int], int] = lambda tg_id: DOC_PRICE
 
 
 def price_text(amount: int) -> str:
@@ -34,15 +39,16 @@ def _is_not_command(message: Message) -> bool:
 @payment_router.callback_query(F.data == "p2p_pay")
 async def start_p2p_payment(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
+    price = price_for(callback.from_user.id)
     await state.set_state(PaymentState.waiting_for_receipt)
-    await state.update_data(amount=DOC_PRICE, started_at=datetime.now().isoformat())
+    await state.update_data(amount=price, started_at=datetime.now().isoformat())
 
     cancel_kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✕ Bekor qilish", callback_data="p2p_cancel")],
     ])
     await callback.message.answer(
         f"<b>Karta orqali to'lov</b>\n\n"
-        f"Quyidagi kartaga <b>{price_text(DOC_PRICE)}</b> miqdorida "
+        f"Quyidagi kartaga <b>{price_text(price)}</b> miqdorida "
         f"o'tkazma qiling va chekni shu chatga yuboring.\n\n"
         f"<code>{html.escape(CARD_NUMBER)}</code>\n"
         f"{html.escape(CARD_HOLDER)}\n\n"

@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
-from models import Base, User, Transaction, Template, Document
+from models import Base, User, Transaction, Template, Document, Entity, Case
 
 logger = logging.getLogger(__name__)
 
@@ -255,3 +255,71 @@ async def get_user_documents(tg_id: int, limit: int = 20) -> list[Document]:
     except Exception as e:
         logger.error(f"get_user_documents xatosi: {e}", exc_info=True)
         return []
+
+
+# ══════════ KORXONALAR (Entity) ══════════
+
+async def _find_entity(session, tg_id: int, stir: str) -> Entity | None:
+    res = await session.execute(
+        select(Entity).where(Entity.user_tg_id == tg_id, Entity.stir == stir).limit(1))
+    return res.scalar_one_or_none()
+
+
+async def save_entity(tg_id: int, stir: str, name: str, data: dict) -> Entity | None:
+    """Korxonani saqlaydi yoki (shu STIR bo'yicha) yangilaydi."""
+    for attempt in (1, 2):
+        try:
+            async with get_session() as session:
+                ent = await _find_entity(session, tg_id, stir)
+                if ent:
+                    ent.name = name[:200]
+                    ent.data = data
+                else:
+                    ent = Entity(user_tg_id=tg_id, stir=stir, name=name[:200], data=data)
+                    session.add(ent)
+                await session.flush()
+                return ent
+        except IntegrityError:
+            continue        # parallel so'rov yaratib qo'ydi — qayta urinamiz (endi yangilanadi)
+        except Exception as e:
+            logger.error(f"save_entity xatosi: {e}", exc_info=True)
+            return None
+    return None
+
+
+async def list_entities(tg_id: int, limit: int = 20) -> list[Entity]:
+    try:
+        async with get_session() as session:
+            res = await session.execute(
+                select(Entity).where(Entity.user_tg_id == tg_id)
+                .order_by(Entity.updated_at.desc()).limit(limit))
+            return list(res.scalars().all())
+    except Exception as e:
+        logger.error(f"list_entities xatosi: {e}", exc_info=True)
+        return []
+
+
+# ══════════ BUYURTMA (Case) ══════════
+
+async def create_case(tg_id: int, kind: str, price: int, entity_id: int | None = None,
+                      meta: dict | None = None) -> Case | None:
+    try:
+        async with get_session() as session:
+            case = Case(user_tg_id=tg_id, kind=kind, price=price, entity_id=entity_id,
+                        meta=meta, status="preview")
+            session.add(case)
+            await session.flush()
+            return case
+    except Exception as e:
+        logger.error(f"create_case xatosi: {e}", exc_info=True)
+        return None
+
+
+async def set_case_status(case_id: int | None, status: str) -> None:
+    if not case_id:
+        return
+    try:
+        async with get_session() as session:
+            await session.execute(update(Case).where(Case.id == case_id).values(status=status))
+    except Exception as e:
+        logger.error(f"set_case_status xatosi: {e}", exc_info=True)

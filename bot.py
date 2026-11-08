@@ -21,9 +21,12 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 import admin_panel
+import payment_fsm
+import ustav_flow
 from config import (
     BOT_TOKEN, WEBHOOK_HOST, WEBHOOK_SECRET, PAYMENT_WEBHOOK_SECRET, PORT,
-    DOC_PRICE, MAX_TOPUP, STARS_PER_DOC, TEMP_DIR, PENDING_TTL_SECONDS, MAX_PHOTO_B64_LEN,
+    DOC_PRICE, MAX_TOPUP, TEMP_DIR, PENDING_TTL_SECONDS, MAX_PHOTO_B64_LEN,
+    stars_for_price,
 )
 from database import (
     init_db, dispose_db, get_or_create_user, get_user,
@@ -35,6 +38,7 @@ from generator import generate
 from preview import generate_preview
 from payment_fsm import payment_router
 from admin_panel import admin_router
+from ustav_flow import ustav_router
 from security import validate_init_data
 
 logging.basicConfig(level=logging.INFO)
@@ -45,6 +49,7 @@ dp = Dispatcher()
 router = Router()
 dp.include_router(admin_router)
 dp.include_router(payment_router)
+dp.include_router(ustav_router)
 dp.include_router(router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -87,6 +92,29 @@ def _store_pending(tg_id: int, pending: dict):
     _pending_docs[tg_id] = pending
 
 
+# ── Narx: foydalanuvchining eng so'nggi kutayotgan hujjatiga qarab ──
+
+def _price_for(tg_id: int) -> int:
+    """Obektivka (DOC_PRICE) yoki ustav paketi (USTAV_PRICE) — qaysi biri oxirgi yaratilgan bo'lsa."""
+    cands = [p for p in (_pending_docs.get(tg_id), ustav_flow.pending.get(tg_id)) if p]
+    if not cands:
+        return DOC_PRICE
+    return max(cands, key=lambda p: p["created_at"]).get("price", DOC_PRICE)
+
+
+payment_fsm.price_for = _price_for
+
+
+async def _after_topup(tg_id: int):
+    """Hisob to'ldirilgach — eng so'nggi kutayotgan hujjatni avtomatik beradi."""
+    p_obj = _pending_docs.get(tg_id)
+    p_ust = ustav_flow.pending.get(tg_id)
+    if p_ust and (not p_obj or p_ust["created_at"] >= p_obj["created_at"]):
+        await ustav_flow.try_deliver(tg_id)
+    else:
+        await _try_deliver_pending(tg_id)
+
+
 # ══════════ 1. KIRISH ══════════
 
 @router.message(CommandStart())
@@ -97,11 +125,11 @@ async def cmd_start(message: Message, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Boshlash", callback_data="main_menu")]])
     await message.answer(
         "<b>Assalomu alaykum!</b>\n\n"
-        "Yo'lchi bot sizga rasmiy obektivka hujjatini bir necha daqiqada tayyorlab beradi.\n\n"
-        "💳  Word formatda tayyor hujjat\n"
-        "📄  Lotin va kirill alifbosida\n"
-        "⚡  Bir necha daqiqada tayyor\n\n"
-        "Hujjat rasmiy standartga to'liq mos va chop etishga tayyor holatda beriladi.",
+        "Yo'lchi bot sizga rasmiy hujjatlarni bir necha daqiqada tayyorlab beradi.\n\n"
+        "📝  Obektivka (ma'lumotnoma)\n"
+        "🏢  MChJ ustav fondini oshirish (qaror + ustav)\n"
+        "📄  Word va PDF formatda, chop etishga tayyor\n"
+        "⚡  Bir necha daqiqada tayyor",
         reply_markup=kb,
     )
 
@@ -119,6 +147,8 @@ async def show_main_menu(callback: CallbackQuery, state: FSMContext):
         return
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🏢 Ustav fondini oshirish",
+                              web_app=WebAppInfo(url=f"{WEBHOOK_HOST}/ustav"))],
         [InlineKeyboardButton(text="📝 Obektivka yaratish",
                               web_app=WebAppInfo(url=f"{WEBHOOK_HOST}/app?tg_id={tg_id}"))],
         [InlineKeyboardButton(text="💰 Balansim", callback_data="my_balance")],
@@ -164,9 +194,10 @@ async def cmd_balance(message: Message):
 @router.callback_query(F.data == "topup_menu")
 async def topup_menu(callback: CallbackQuery):
     await callback.answer()
+    price = _price_for(callback.from_user.id)
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"💳 Karta · {price_text(DOC_PRICE)}", callback_data="p2p_pay"),
-         InlineKeyboardButton(text=f"⭐ Stars · {STARS_PER_DOC}", callback_data="topup_stars")],
+        [InlineKeyboardButton(text=f"💳 Karta · {price_text(price)}", callback_data="p2p_pay"),
+         InlineKeyboardButton(text=f"⭐ Stars · {stars_for_price(price)}", callback_data="topup_stars")],
         [InlineKeyboardButton(text="← Ortga", callback_data="my_balance")],
     ])
     await callback.message.answer(
@@ -180,14 +211,25 @@ async def topup_menu(callback: CallbackQuery):
 @router.callback_query(F.data == "topup_stars")
 async def topup_with_stars(callback: CallbackQuery):
     await callback.answer()
+    tg_id = callback.from_user.id
+    price = _price_for(tg_id)
+    # Hisobga yoziladigan so'm miqdori payload ichida: topup_<tg_id>_<so'm>_<vaqt>
     await bot.send_invoice(
-        chat_id=callback.from_user.id,
-        title="Obektivka yaratish",
-        description="Bitta rasmiy obektivka hujjati uchun to'lov",
-        payload=f"obektivka_{callback.from_user.id}_{int(time.time())}",
+        chat_id=tg_id,
+        title="Hujjat uchun to'lov",
+        description="Hujjat tayyorlash xizmati uchun to'lov",
+        payload=f"topup_{tg_id}_{price}_{int(time.time())}",
         currency="XTR",
-        prices=[LabeledPrice(label="Obektivka", amount=STARS_PER_DOC)],
+        prices=[LabeledPrice(label="Hujjat", amount=stars_for_price(price))],
     )
+
+
+def _credit_from_payload(payload: str, tg_id: int) -> int:
+    """Stars to'lovida hisobga yoziladigan so'm. Eski ('obektivka_...') invoyslar uchun DOC_PRICE."""
+    m = re.fullmatch(r"topup_(\d+)_(\d+)_\d+", payload or "")
+    if m and int(m.group(1)) == tg_id and 0 < int(m.group(2)) <= MAX_TOPUP:
+        return int(m.group(2))
+    return DOC_PRICE
 
 
 @router.pre_checkout_query()
@@ -199,7 +241,8 @@ async def process_pre_checkout(pre_checkout: PreCheckoutQuery):
 async def process_successful_payment(message: Message):
     tg_id = message.from_user.id
     payment = message.successful_payment
-    tx = await topup_balance(tg_id=tg_id, amount=DOC_PRICE, provider="telegram_stars",
+    amount = _credit_from_payload(payment.invoice_payload, tg_id)
+    tx = await topup_balance(tg_id=tg_id, amount=amount, provider="telegram_stars",
                              provider_tx_id=payment.telegram_payment_charge_id)
     if not tx:
         logger.critical(f"STARS to'lov balansga yozilmadi! user={tg_id} "
@@ -207,9 +250,9 @@ async def process_successful_payment(message: Message):
         await message.answer("<b>To'lov qabul qilindi, ammo hisobga yozishda nosozlik bo'ldi.</b>\n\n"
                              "Iltimos, /help orqali admin bilan bog'laning.")
         return
-    await message.answer(f"<b>To'lov qabul qilindi!</b>\n\nHisobingiz <b>{price_text(DOC_PRICE)}</b> "
+    await message.answer(f"<b>To'lov qabul qilindi!</b>\n\nHisobingiz <b>{price_text(amount)}</b> "
                          f"miqdorida to'ldirildi.")
-    await _try_deliver_pending(tg_id)
+    await _after_topup(tg_id)
 
 
 # ─── Click/Payme webhook (maxfiy kalit bilan himoyalangan) ───
@@ -239,7 +282,7 @@ async def payment_webhook(request: web.Request):
                 try:
                     await bot.send_message(tg_id, f"<b>Hisob to'ldirildi!</b>\n\n"
                                                   f"Balansingizga <b>{price_text(amount)}</b> qo'shildi.")
-                    await _try_deliver_pending(tg_id)
+                    await _after_topup(tg_id)
                 except Exception:
                     pass
             return web.json_response({"error": 0, "error_note": "Success"})
@@ -250,7 +293,7 @@ async def payment_webhook(request: web.Request):
         return web.json_response({"error": -1, "error_note": "internal"})
 
 
-# ══════════ 3. WEBAPP ══════════
+# ══════════ 3. WEBAPP (obektivka) ══════════
 
 async def serve_app(request: web.Request):
     raw = request.rel_url.query.get("tg_id", "")
@@ -364,7 +407,7 @@ async def process_submission(tg_id: int, data: dict, script: str):
         else:
             kb = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text=f"💳 Karta · {price_text(DOC_PRICE)}", callback_data="p2p_pay"),
-                 InlineKeyboardButton(text=f"⭐ Stars · {STARS_PER_DOC}", callback_data="topup_stars")],
+                 InlineKeyboardButton(text=f"⭐ Stars · {stars_for_price(DOC_PRICE)}", callback_data="topup_stars")],
                 [InlineKeyboardButton(text="✕ Bekor qilish", callback_data="cancel_doc")],
             ])
 
@@ -400,7 +443,7 @@ async def process_submission(tg_id: int, data: dict, script: str):
         _busy_users.discard(tg_id)
 
 
-# ══════════ 4. TO'LOV TASDIQLASH VA FAYL BERISH ══════════
+# ══════════ 4. TO'LOV TASDIQLASH VA FAYL BERISH (obektivka) ══════════
 
 async def _deliver_document(tg_id: int, pending: dict) -> bool:
     """Faylni yuboradi. Muvaffaqiyatli bo'lsa True."""
@@ -422,7 +465,7 @@ async def _deliver_document(tg_id: int, pending: dict) -> bool:
                      f"{script_label} alifbosida.\n\nHujjat arxivda saqlandi — istalgan vaqtda "
                      f"\"Hujjatlarim\" bo'limidan qayta yuklab olishingiz mumkin."))
         if result.document:
-            await save_document(tg_id=tg_id, file_id=result.document.file_id, file_name=filename,
+            await save_document(tg_id, file_id=result.document.file_id, file_name=filename,
                                 fullname=fullname, script=script, price_paid=DOC_PRICE)
     except Exception as e:
         logger.error(f"Fayl berish xatosi: {e}", exc_info=True)
@@ -468,7 +511,7 @@ async def _charge_and_deliver(tg_id: int, description: str) -> str:
 
 
 async def _try_deliver_pending(tg_id: int):
-    """Hisob to'ldirilgach kutib turgan hujjatni avtomatik beradi."""
+    """Hisob to'ldirilgach kutib turgan obektivkani avtomatik beradi."""
     pending = _pending_docs.get(tg_id)
     if not pending:
         return
@@ -481,8 +524,8 @@ async def _try_deliver_pending(tg_id: int):
                                       "Namuna ostidagi tugma orqali qayta urinib ko'ring.")
 
 
-# bot.py -> admin_panel: karta to'lovi tasdiqlangach avtomatik yetkazish
-admin_panel.after_topup_hook = _try_deliver_pending
+# bot.py -> admin_panel: karta to'lovi tasdiqlangach avtomatik yetkazish (obektivka yoki ustav)
+admin_panel.after_topup_hook = _after_topup
 
 
 @router.callback_query(F.data == "pay_from_balance")
@@ -548,7 +591,7 @@ async def send_docs_list(tg_id: int):
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
             text="📝 Birinchi hujjatni yaratish", callback_data="main_menu")]])
         await bot.send_message(tg_id, "<b>Hujjatlarim</b>\n\nHozircha hech qanday hujjat yaratilmagan. "
-                                      "Birinchi obektivkangizni yarating — u shu yerda saqlanadi.",
+                                      "Birinchi hujjatingizni yarating — u shu yerda saqlanadi.",
                                reply_markup=kb)
         return
 
@@ -590,10 +633,10 @@ async def download_doc(callback: CallbackQuery):
 async def cmd_help(message: Message):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="← Bosh menyu", callback_data="main_menu")]])
     await message.answer(
-        "<b>Yordam</b>\n\nYo'lchi bot rasmiy obektivka hujjatini tayyorlaydi. Ma'lumotlarni to'ldirasiz, "
-        "namunani ko'rasiz, to'lov qilasiz va tayyor Word faylni olasiz.\n\n"
+        "<b>Yordam</b>\n\nYo'lchi bot rasmiy hujjatlarni tayyorlaydi. Ma'lumotlarni to'ldirasiz, "
+        "namunani ko'rasiz, to'lov qilasiz va tayyor faylni olasiz.\n\n"
         "<b>Buyruqlar:</b>\n/start — bosh menyu\n/balance — hisobingiz\n/docs — hujjatlaringiz\n\n"
-        f"Narx: <b>{price_text(DOC_PRICE)}</b> bir hujjat uchun.", reply_markup=kb)
+        f"Narx: obektivka <b>{price_text(DOC_PRICE)}</b>.", reply_markup=kb)
 
 
 # ══════════ 7. ISHGA TUSHIRISH ══════════
@@ -608,6 +651,7 @@ async def cleanup_loop():
                 if (now - p["created_at"]).total_seconds() > PENDING_TTL_SECONDS:
                     _pending_docs.pop(uid, None)
                     _remove_file(p["docx_path"])
+            ustav_flow.purge_expired()
             if os.path.isdir(TEMP_DIR):
                 for name in os.listdir(TEMP_DIR):
                     path = os.path.join(TEMP_DIR, name)
@@ -628,6 +672,7 @@ async def main():
         raise SystemExit("WEBHOOK_HOST https:// bilan boshlanishi shart (masalan https://xxx.up.railway.app)")
 
     await init_db()
+    ustav_flow.setup(bot)
 
     # client_max_size: standart 1 MB — rasmli forma (base64) shundan oshib 413 xatosi berardi
     app = web.Application(client_max_size=15 * 1024 * 1024)
@@ -636,6 +681,7 @@ async def main():
     app.router.add_post("/submit", submit)
     app.router.add_post("/payment/callback", payment_webhook)
     app.router.add_get("/health", health)
+    ustav_flow.register_routes(app)
 
     await bot.set_webhook(
         f"{WEBHOOK_HOST}/webhook",
