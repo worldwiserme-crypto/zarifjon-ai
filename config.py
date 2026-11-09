@@ -41,12 +41,17 @@ MAX_PDF_BYTES = 10 * 1024 * 1024       # ro'yxatdan o'tkazuvchi sayt chegarasi: 
 
 # ── AI qatlami: ovozni matnga aylantirish (OpenAI) ──
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 STT_MODEL = os.getenv("STT_MODEL", "gpt-transcribe")          # OpenAI tavsiya qilgan joriy model
-STT_BASE_URL = os.getenv("STT_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+STT_BASE_URL = os.getenv("STT_BASE_URL", OPENAI_BASE_URL).rstrip("/")
 STT_LANGUAGES = [x.strip() for x in os.getenv("STT_LANGUAGES", "uz").split(",") if x.strip()]
 STT_USE_HINTS = os.getenv("STT_USE_HINTS", "1") != "0"        # prompt/keywords maslahatlari
 MAX_VOICE_SECONDS = int(os.getenv("MAX_VOICE_SECONDS", "60"))
 AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "30"))       # bir foydalanuvchiga kuniga AI xabar soni
+# Ma'lumot ajratish modeli. Kichik va arzon: gpt-6-luna. Aniqlik yetmasa: gpt-6-astra.
+EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "gpt-6-luna")
+# AI yordamchi hamma foydalanuvchiga ochiqmi? Sinov davrida faqat adminlar (0). Ochish: AI_PUBLIC=1
+AI_PUBLIC = os.getenv("AI_PUBLIC", "0") == "1"
 
 ADMIN_GROUP_ID = int(os.getenv("ADMIN_GROUP_ID", "0"))
 ADMIN_LIST = [int(x.strip()) for x in os.getenv("ADMIN_LIST", "").split(",") if x.strip().isdigit()]
