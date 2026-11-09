@@ -19,6 +19,7 @@ from aiogram.types import (
     BufferedInputFile, InputMediaPhoto,
 )
 
+import drafts
 from config import (
     BOT_TOKEN, DOC_PRICE, USTAV_PRICE, TEMPLATES_DIR, PENDING_TTL_SECONDS,
     MAX_PDF_BYTES, stars_for_price,
@@ -28,6 +29,7 @@ from database import (
     save_entity, list_entities, create_case, set_case_status,
 )
 from docgen import ValidationError, from_webapp, validate, entity_data, render_package, fmt_sum
+from facts import form_prefill
 from preview import render_pdf_and_preview
 from security import validate_init_data
 
@@ -88,6 +90,15 @@ async def api_entities(request: web.Request):
         {"id": e.id, "name": e.name, "stir": e.stir, "data": e.data} for e in items]})
 
 
+async def api_draft(request: web.Request):
+    """Suhbatdan yig'ilgan qoralama (maxfiy maydonlarsiz) — forma oldindan to'ldiriladi."""
+    uid = validate_init_data(request.headers.get("X-Init-Data", ""), BOT_TOKEN)
+    if not uid:
+        return web.json_response({"ok": False, "data": None}, status=403)
+    d = drafts.get(uid)
+    return web.json_response({"ok": True, "data": form_prefill(d) if d else None})
+
+
 async def submit_ustav(request: web.Request):
     try:
         body = await request.json()
@@ -113,6 +124,7 @@ async def submit_ustav(request: web.Request):
         return web.json_response({"ok": False, "error": "Oldingi hujjat hali tayyorlanmoqda. Biroz kuting."})
 
     _busy.add(tg_id)
+    drafts.clear(tg_id)                    # forma yuborildi — suhbat qoralamasi endi kerak emas
     task = asyncio.create_task(_process(tg_id, data))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
@@ -122,6 +134,7 @@ async def submit_ustav(request: web.Request):
 def register_routes(app: web.Application) -> None:
     app.router.add_get("/ustav", serve_ustav)
     app.router.add_get("/api/entities", api_entities)
+    app.router.add_get("/api/draft", api_draft)
     app.router.add_post("/submit_ustav", submit_ustav)
 
 
