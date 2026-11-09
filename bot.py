@@ -21,6 +21,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 import admin_panel
+import drafts
 import payment_fsm
 import ustav_flow
 from config import (
@@ -654,6 +655,7 @@ async def cleanup_loop():
                     _pending_docs.pop(uid, None)
                     _remove_file(p["docx_path"])
             ustav_flow.purge_expired()
+            drafts.purge_expired()
             if os.path.isdir(TEMP_DIR):
                 for name in os.listdir(TEMP_DIR):
                     path = os.path.join(TEMP_DIR, name)
