@@ -66,20 +66,34 @@ def _keyboard(show_form: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+_ENTITY_KEYS = ("hudud", "direktor_fio", "stir", "yuridik_manzil", "kadastr_raqami",
+                "asosiy_faoliyat", "qoshimcha_faoliyat")
+
+
 async def _match_entity(uid: int, d: dict) -> None:
-    """Gapdagi korxona nomiga mos saqlangan korxonani topib, qoralamaga biriktiradi."""
+    """Gapdagi korxona nomiga mos saqlangan korxonani topib, qoralamaga biriktiradi.
+    Saqlangan korxonadan to'ldirilgan, lekin foydalanuvchi aytmagan qiymatlar nom o'zgarsa tozalanadi."""
     name = d["facts"].get("korxona_nomi")
     if not name or d.get("entity_for") == name:
         return
+    for k in d.get("from_entity", ()):
+        d["facts"].pop(k, None)
+    d["from_entity"] = set()
     d["entity"], d["entity_for"] = None, name
     ent = facts.match_entity(name, await list_entities(uid, limit=20))
-    if ent:
-        data = dict(ent.data or {})
-        data["stir"] = ent.stir or data.get("stir")
-        d["entity"] = data
-        canon = data.get("korxona_nomi") or ent.name
-        d["facts"]["korxona_nomi"] = canon
-        d["entity_for"] = canon
+    if not ent:
+        return
+    data = dict(ent.data or {})
+    data["stir"] = ent.stir or data.get("stir")
+    d["entity"] = data
+    canon = data.get("korxona_nomi") or ent.name
+    d["facts"]["korxona_nomi"] = canon
+    d["entity_for"] = canon
+    for k in _ENTITY_KEYS:                      # foydalanuvchi o'zi aytganini bosib ketmaymiz
+        val = data.get(k)
+        if val and not d["facts"].get(k):
+            d["facts"][k] = val
+            d["from_entity"].add(k)
 
 
 def _missing_text(critical: list[str]) -> str:
@@ -116,7 +130,8 @@ async def process_text(message: Message, text: str, heard: str | None = None) ->
         return
 
     d = drafts.get_or_new(uid)
-    facts.merge(d["facts"], new)
+    changed = facts.merge(d["facts"], new)
+    d.setdefault("from_entity", set()).difference_update(changed)
     drafts.touch(uid)
     await _match_entity(uid, d)
 
@@ -130,7 +145,7 @@ async def process_text(message: Message, text: str, heard: str | None = None) ->
     if had_secret:
         parts.append("⚠️ Pasport/JShShIR raqamlarini chatda aytmang. Ular yashirildi va hech qayerga yuborilmadi. "
                      "Ularni formada kiritasiz.\n")
-    parts.append("📋 <b>Tushunganlarim:</b>\n" + facts.render_summary(view, (d.get("entity") or {}).get("stir")))
+    parts.append("📋 <b>Tushunganlarim:</b>\n" + facts.render_summary(view, bool(d.get("entity"))))
     if view["conflict"]:
         parts.append(f"\n⚠️ {html.escape(view['conflict'])}")
     for n in notes:
