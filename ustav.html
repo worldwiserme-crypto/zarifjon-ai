@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ustav fondini oshirish</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --pri:#0d9488;--pri-l:#ccfbf1;--pri-xl:#f0fdfa;--acc:#f97316;
+  --ok:#10b981;--ok-l:#d1fae5;--err:#e11d48;--err-l:#fff1f2;
+  --slate:#0f172a;--s7:#334155;--s5:#64748b;--s4:#94a3b8;--s3:#cbd5e1;--s2:#e2e8f0;--s1:#f1f5f9;--s0:#f8fafc;
+  --bg:#f5f7fa;--card:#fff;--r:14px;--rs:10px;
+  --font:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--slate);font-size:14px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font-family:var(--font);cursor:pointer}
+.hdr{position:sticky;top:0;z-index:90;background:var(--card);border-bottom:1px solid var(--s2);padding:14px 16px 12px}
+.hdr-title{font-size:15px;font-weight:800;margin-bottom:10px}
+.prog{display:flex;gap:3px;height:4px;border-radius:2px;overflow:hidden}
+.prog-seg{flex:1;background:var(--s2);border-radius:2px;transition:background .4s}
+.prog-seg.done{background:var(--ok)}.prog-seg.cur{background:var(--pri)}
+.toast-wrap{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:200;pointer-events:none;width:calc(100% - 32px);max-width:420px}
+.toast{padding:12px 16px;border-radius:var(--rs);font-size:13px;font-weight:600;margin-bottom:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);animation:slideIn .3s ease}
+.toast.err{background:var(--err);color:#fff}.toast.info{background:var(--slate);color:#fff}
+@keyframes slideIn{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}
+.cnt{padding:12px 16px 120px}
+.acc{background:var(--card);border-radius:var(--r);margin-bottom:10px;border:1.5px solid var(--s2);overflow:hidden}
+.acc.open{border-color:var(--pri)}
+.acc-head{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;user-select:none}
+.acc-num{width:28px;height:28px;border-radius:50%;background:var(--s1);color:var(--s5);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.acc.open .acc-num{background:var(--pri);color:#fff}.acc.done-sec .acc-num{background:var(--ok);color:#fff}
+.acc-title{font-size:14px;font-weight:700}.acc-sub{font-size:11px;color:var(--s4);margin-top:1px}
+.acc-body{display:none;padding:0 16px 16px;border-top:1px solid var(--s2)}
+.acc.open .acc-body{display:block}
+.fg{margin-top:14px}.fg:first-child{margin-top:12px}
+.fl{display:block;font-size:12px;font-weight:700;color:var(--s7);margin-bottom:4px}
+.rq{color:var(--err);margin-left:2px}
+.fi{width:100%;padding:10px 12px;border:1.5px solid var(--s2);border-radius:var(--rs);font-family:var(--font);font-size:14px;color:var(--slate);background:var(--s0);outline:none;-webkit-appearance:none;appearance:none}
+.fi:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(13,148,136,.12);background:#fff}
+.fi.has-err{border-color:var(--err);background:var(--err-l)}
+select.fi{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='3'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ht{margin-top:4px;font-size:11px;color:var(--s5);line-height:1.4}
+.sec-note{margin-top:12px;padding:10px 12px;background:var(--pri-xl);border:1px solid var(--pri-l);border-radius:var(--rs);font-size:12px;color:var(--s7);line-height:1.5}
+.warn{margin-top:12px;padding:10px 12px;background:#fff7ed;border:1px solid #fed7aa;border-radius:var(--rs);font-size:12px;color:#9a3412;line-height:1.5}
+.total{margin-top:14px;padding:12px;background:var(--ok-l);border:1px solid #a7f3d0;border-radius:var(--rs);font-weight:700;color:#065f46}
+.total small{display:block;font-weight:500;color:#047857;margin-top:2px}
+.dli{display:flex;gap:6px;margin-top:6px}
+.dli .fi{flex:1}
+.dli-x{width:40px;border:none;border-radius:var(--rs);background:var(--err-l);color:var(--err);font-size:16px;font-weight:700}
+.ab{width:100%;padding:10px;border:1.5px dashed var(--s3);border-radius:var(--rs);background:transparent;font-size:12px;font-weight:700;color:var(--pri);margin-top:8px}
+.foot{position:fixed;bottom:0;left:0;right:0;padding:10px 16px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:80}
+.foot-inner{display:flex;gap:8px}
+.foot-back{padding:14px 18px;border-radius:var(--r);border:1.5px solid var(--s2);background:var(--card);font-size:14px;font-weight:700;color:var(--s7)}
+.foot-next{flex:1;padding:14px;border-radius:var(--r);border:none;background:var(--pri);color:#fff;font-size:15px;font-weight:700;box-shadow:0 4px 14px rgba(13,148,136,.3)}
+.foot-next:disabled{background:var(--s4);box-shadow:none}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;display:none;align-items:flex-end;justify-content:center}
+.modal-box{background:var(--card);border-radius:var(--r) var(--r) 0 0;padding:22px 18px 28px;width:100%;max-width:480px;max-height:90vh;overflow:auto}
+.modal-title{font-size:16px;font-weight:800;text-align:center;margin-bottom:4px}
+.modal-sub{font-size:12px;color:var(--s5);text-align:center;margin-bottom:14px}
+.sum{border:1px solid var(--s2);border-radius:var(--rs);overflow:hidden;margin-bottom:14px}
+.sum-row{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;font-size:13px;border-bottom:1px solid var(--s1)}
+.sum-row:last-child{border-bottom:none}
+.sum-row span:first-child{color:var(--s5);flex-shrink:0}.sum-row span:last-child{font-weight:700;text-align:right;word-break:break-word}
+.sum-row.hl{background:var(--ok-l)}
+.modal-btns{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.mbtn{padding:14px;border-radius:var(--r);border:2px solid var(--s2);background:var(--s0);font-size:14px;font-weight:700;color:var(--slate)}
+.mbtn.go{background:linear-gradient(135deg,var(--ok),#059669);border-color:transparent;color:#fff}
+.suc{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:85vh;padding:40px 24px;text-align:center}
+.suc-icon{width:72px;height:72px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;margin-bottom:20px}
+.suc-icon svg{width:36px;height:36px;color:#fff}
+.suc h2{font-size:22px;font-weight:800;margin-bottom:6px}.suc p{font-size:15px;color:var(--s5);line-height:1.5}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-title">Ustav fondini oshirish · MChJ</div>
+  <div class="prog" id="progBar"><div class="prog-seg cur"></div><div class="prog-seg"></div><div class="prog-seg"></div></div>
+</header>
+<div class="toast-wrap" id="toastWrap"></div>
+
+<main class="cnt">
+
+  <!-- 1. KORXONA -->
+  <section class="acc open" id="sec0">
+    <div class="acc-head" onclick="toggleSec(0)"><div class="acc-num">1</div>
+      <div><div class="acc-title">Korxona ma'lumotlari</div><div class="acc-sub">Nomi, STIR, manzil, faoliyat, direktor</div></div></div>
+    <div class="acc-body">
+      <div class="fg" id="savedWrap" style="display:none">
+        <label class="fl" for="savedEntity">Saqlangan korxonalar</label>
+        <select class="fi" id="savedEntity" onchange="fillEntity()"><option value="">— Yangi korxona —</option></select>
+        <div class="ht">Tanlasangiz, korxona ma'lumotlari avtomatik to'ldiriladi.</div>
+      </div>
+      <div class="fg"><label class="fl" for="korxona_nomi">Korxona nomi<span class="rq">*</span></label>
+        <input class="fi" id="korxona_nomi" maxlength="150" placeholder="GRAND BUILD">
+        <div class="ht">Qo'shtirnoqsiz yozing. Hujjatda «...» avtomatik qo'yiladi.</div></div>
+      <div class="fg"><label class="fl" for="korxona_nomi_ru">Korxona nomi (rus tilida)</label>
+        <input class="fi" id="korxona_nomi_ru" maxlength="150" placeholder="ГРАНД БИЛД">
+        <div class="ht">Kirillda. Bo'sh qoldirsangiz, lotin yozuvidagi nom ishlatiladi.</div></div>
+      <div class="row2">
+        <div class="fg"><label class="fl" for="stir">STIR<span class="rq">*</span></label>
+          <input class="fi" id="stir" inputmode="numeric" maxlength="9" placeholder="9 ta raqam" oninput="digits(this,9)"></div>
+        <div class="fg"><label class="fl" for="hudud">Hudud<span class="rq">*</span></label>
+          <input class="fi" id="hudud" maxlength="100" placeholder="Toshkent shahri">
+          <div class="ht">To'liq: «Toshkent shahri» yoki «Asaka tumani»</div></div>
+      </div>
+      <div class="fg"><label class="fl" for="yuridik_manzil">Yuridik (pochta) manzil<span class="rq">*</span></label>
+        <input class="fi" id="yuridik_manzil" maxlength="300" placeholder="Toshkent shahri, Yakkasaroy tumani, ... ko'chasi, 1-uy"></div>
+      <div class="fg"><label class="fl" for="kadastr_raqami">Kadastr raqami</label>
+        <input class="fi" id="kadastr_raqami" maxlength="50" placeholder="Bo'lsa kiriting">
+        <div class="ht">Bo'sh qoldirsangiz, ustavda kadastr qismi chiqmaydi.</div></div>
+      <div class="fg"><label class="fl" for="asosiy_faoliyat">Asosiy faoliyat turi<span class="rq">*</span></label>
+        <input class="fi" id="asosiy_faoliyat" maxlength="300" placeholder="41.20 — Turar-joy va noturar-joy binolarini qurish">
+        <div class="ht">IFUT (OKED) kodi va nomi</div></div>
+      <div class="fg"><label class="fl">Qo'shimcha faoliyat turlari</label>
+        <div id="faList"></div>
+        <button class="ab" type="button" onclick="addFa('')">+ Faoliyat turi qo'shish</button></div>
+      <div class="fg"><label class="fl" for="direktor_fio">Direktor F.I.Sh.<span class="rq">*</span></label>
+        <input class="fi" id="direktor_fio" maxlength="150" placeholder="Karimov Rustam Xasanovich"></div>
+    </div>
+  </section>
+
+  <!-- 2. ISHTIROKCHI -->
+  <section class="acc" id="sec1">
+    <div class="acc-head" onclick="toggleSec(1)"><div class="acc-num">2</div>
+      <div><div class="acc-title">Yagona ishtirokchi</div><div class="acc-sub">Pasport, JShShIR, manzil</div></div></div>
+    <div class="acc-body">
+      <div class="sec-note">🔒 Pasport va JShShIR bot bazasiga <b>saqlanmaydi</b>. Ular faqat tayyor hujjat ichida bo'ladi (to'lanmagan hujjat 2 soatdan so'ng o'chiriladi).</div>
+      <div class="fg"><label class="fl" for="ishtirokchi_fio">F.I.Sh.<span class="rq">*</span></label>
+        <input class="fi" id="ishtirokchi_fio" maxlength="150" placeholder="Eshonov Alisher Valiyevich">
+        <div class="ht">Pasportdagi kabi to'liq yozing</div></div>
+      <div class="row2">
+        <div class="fg"><label class="fl" for="hujjat_turi">Hujjat turi<span class="rq">*</span></label>
+          <select class="fi" id="hujjat_turi"><option value="pasport">Pasport</option><option value="ID-karta">ID-karta</option></select></div>
+        <div class="fg"><label class="fl" for="pasport_seriya_raqam">Seriya va raqam<span class="rq">*</span></label>
+          <input class="fi" id="pasport_seriya_raqam" maxlength="10" placeholder="AA 1234567" oninput="this.value=this.value.toUpperCase()"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label class="fl" for="pasport_berilgan_sana">Berilgan sana<span class="rq">*</span></label>
+          <input class="fi" type="date" id="pasport_berilgan_sana"></div>
+        <div class="fg"><label class="fl" for="tugilgan_sana">Tug'ilgan sana<span class="rq">*</span></label>
+          <input class="fi" type="date" id="tugilgan_sana"></div>
+      </div>
+      <div class="fg"><label class="fl" for="pasport_bergan_organ">Kim tomonidan berilgan<span class="rq">*</span></label>
+        <input class="fi" id="pasport_bergan_organ" maxlength="200" placeholder="Yakkasaroy tuman IIO FMB">
+        <div class="ht">Pasportdagi organ nomi</div></div>
+      <div class="fg"><label class="fl" for="jshshir">JShShIR (PINFL)<span class="rq">*</span></label>
+        <input class="fi" id="jshshir" inputmode="numeric" maxlength="14" placeholder="14 ta raqam" oninput="digits(this,14)"></div>
+      <div class="fg"><label class="fl" for="ishtirokchi_manzil">Doimiy yashash manzili<span class="rq">*</span></label>
+        <input class="fi" id="ishtirokchi_manzil" maxlength="300" placeholder="Viloyat, tuman, ko'cha, uy">
+        <div class="ht">Propiska bo'yicha to'liq manzil</div></div>
+    </div>
+  </section>
+
+  <!-- 3. USTAV FONDI VA QAROR -->
+  <section class="acc" id="sec2">
+    <div class="acc-head" onclick="toggleSec(2)"><div class="acc-num">3</div>
+      <div><div class="acc-title">Ustav fondi va qaror</div><div class="acc-sub">Summalar, muddat, qaror raqami va sanasi</div></div></div>
+    <div class="acc-body">
+      <div class="row2">
+        <div class="fg"><label class="fl" for="eski_fond">Amaldagi ustav fondi (so'm)<span class="rq">*</span></label>
+          <input class="fi" id="eski_fond" inputmode="numeric" maxlength="20" placeholder="10 000 000" oninput="money(this)"></div>
+        <div class="fg"><label class="fl" for="hissa">Qo'shimcha hissa (so'm)<span class="rq">*</span></label>
+          <input class="fi" id="hissa" inputmode="numeric" maxlength="20" placeholder="40 000 000" oninput="money(this)"></div>
+      </div>
+      <div class="total" id="totalBox" style="display:none">Yangi ustav fondi: <span id="totalVal">—</span> so'm
+        <small>So'z bilan yozilishi hujjatga avtomatik qo'shiladi.</small></div>
+      <div class="warn">Hissa shakli: <b>pul mablag'lari</b> (Jamiyatning hisob-kitob raqamiga o'tkazish yo'li bilan). Mol-mulk bilan oshirish bu versiyada yo'q.</div>
+      <div class="fg"><label class="fl" for="muddat_son">Hissani kiritish muddati (kalendar kuni)<span class="rq">*</span></label>
+        <input class="fi" id="muddat_son" inputmode="numeric" maxlength="4" value="30" oninput="digits(this,4)">
+        <div class="ht">Qaror qabul qilingan kundan boshlab. Qonuniy chegarani o'zingiz tekshiring.</div></div>
+      <div class="row2">
+        <div class="fg"><label class="fl" for="qaror_raqami">Qaror raqami<span class="rq">*</span></label>
+          <input class="fi" id="qaror_raqami" maxlength="30" placeholder="01/2026"></div>
+        <div class="fg"><label class="fl" for="sana">Qaror sanasi<span class="rq">*</span></label>
+          <input class="fi" type="date" id="sana"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- TASDIQLASH -->
+<div id="confirmModal" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title">Ma'lumotlarni tekshiring</div>
+    <div class="modal-sub">Xato bo'lsa, «Tuzatish» ni bosing. Yuborilgach hujjat shu ma'lumot bilan tayyorlanadi.</div>
+    <div class="sum" id="sumBox"></div>
+    <div class="modal-btns">
+      <button class="mbtn" type="button" onclick="closeConfirm()">Tuzatish</button>
+      <button class="mbtn go" type="button" id="goBtn" onclick="submitForm()">✓ To'g'ri, yuborish</button>
+    </div>
+  </div>
+</div>
+
+<div class="foot"><div class="foot-inner">
+  <button class="foot-back" id="footBack" onclick="prevSec()" style="display:none">←</button>
+  <button class="foot-next" id="footNext" onclick="nextSec()">Davom etish →</button>
+</div></div>
+
+<script>
+var curSec=0,totalSec=3,isSubmitting=false,entities=[],initData="";
+if(window.Telegram&&window.Telegram.WebApp){window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();initData=window.Telegram.WebApp.initData||"";}
+
+function $(id){return document.getElementById(id)}
+function gv(id){return($(id).value||"").trim()}
+function toast(msg,type){var t=document.createElement("div");t.className="toast "+(type||"info");t.textContent=msg;$("toastWrap").appendChild(t);setTimeout(function(){t.remove()},3200)}
+function digits(el,max){el.value=el.value.replace(/\D/g,"").substring(0,max)}
+function money(el){var d=el.value.replace(/\D/g,"").substring(0,15);el.value=d?d.replace(/\B(?=(\d{3})+(?!\d))/g," "):"";calcTotal()}
+function num(id){var d=gv(id).replace(/\D/g,"");return d?parseInt(d,10):0}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ")}
+function calcTotal(){var a=num("eski_fond"),b=num("hissa"),box=$("totalBox");if(a>0&&b>0){$("totalVal").textContent=fmt(a+b);box.style.display="block"}else{box.style.display="none"}}
+function mark(id){var el=$(id);el.classList.add("has-err");el.focus();el.scrollIntoView({block:"center",behavior:"smooth"});el.addEventListener("input",function f(){el.classList.remove("has-err");el.removeEventListener("input",f)})}
+
+/* ── accordion ── */
+function toggleSec(n){if(n===curSec){$("sec"+n).classList.toggle("open");return}if(n>curSec&&!validateUpTo(n-1))return;openSec(n)}
+function openSec(n){
+  for(var i=0;i<totalSec;i++){var el=$("sec"+i);el.classList.remove("open");if(i<n)el.classList.add("done-sec");else el.classList.remove("done-sec")}
+  $("sec"+n).classList.add("open");curSec=n;
+  document.querySelectorAll(".prog-seg").forEach(function(s,i){s.classList.remove("done","cur");if(i<n)s.classList.add("done");if(i===n)s.classList.add("cur")});
+  $("footBack").style.display=n===0?"none":"block";
+  $("footNext").textContent=n===totalSec-1?"Tekshirish va yuborish":"Davom etish →";
+  setTimeout(function(){$("sec"+n).scrollIntoView({behavior:"smooth",block:"start"})},100);
+}
+function prevSec(){if(curSec>0)openSec(curSec-1)}
+function nextSec(){
+  if(!validateSec(curSec))return;
+  if(curSec===totalSec-1){showConfirm();return}
+  openSec(curSec+1);
+}
+function validateUpTo(n){for(var i=0;i<=n;i++){if(!validateSec(i)){if(i!==curSec)openSec(i);return false}}return true}
+
+/* ── tekshiruv (server ham qayta tekshiradi) ── */
+function need(id,label){if(!gv(id)){toast(label+" kiritilmagan","err");mark(id);return false}return true}
+function words2(id,label){if(gv(id).split(/\s+/).length<2){toast(label+": familiya va ismni to'liq yozing","err");mark(id);return false}return true}
+function validateSec(n){
+  if(n===0){
+    if(!need("korxona_nomi","Korxona nomi"))return false;
+    if(!/^\d{9}$/.test(gv("stir"))){toast("STIR aniq 9 ta raqam bo'lishi kerak","err");mark("stir");return false}
+    if(!need("hudud","Hudud"))return false;
+    if(!need("yuridik_manzil","Yuridik manzil"))return false;
+    if(!need("asosiy_faoliyat","Asosiy faoliyat turi"))return false;
+    if(!need("direktor_fio","Direktor F.I.Sh."))return false;
+    if(!words2("direktor_fio","Direktor F.I.Sh."))return false;
+  }
+  if(n===1){
+    if(!need("ishtirokchi_fio","Ishtirokchi F.I.Sh."))return false;
+    if(!words2("ishtirokchi_fio","Ishtirokchi F.I.Sh."))return false;
+    if(!/^[A-Z]{2}\s?\d{7}$/.test(gv("pasport_seriya_raqam").toUpperCase())){toast("Pasport/ID: 2 ta lotin harfi + 7 ta raqam (AA 1234567)","err");mark("pasport_seriya_raqam");return false}
+    if(!need("pasport_berilgan_sana","Pasport berilgan sana"))return false;
+    if(!need("tugilgan_sana","Tug'ilgan sana"))return false;
+    if(gv("pasport_berilgan_sana")<=gv("tugilgan_sana")){toast("Pasport berilgan sana tug'ilgan sanadan keyin bo'lishi kerak","err");mark("pasport_berilgan_sana");return false}
+    if(!need("pasport_bergan_organ","Pasportni bergan organ"))return false;
+    if(!/^\d{14}$/.test(gv("jshshir"))){toast("JShShIR aniq 14 ta raqam bo'lishi kerak","err");mark("jshshir");return false}
+    if(!need("ishtirokchi_manzil","Yashash manzili"))return false;
+  }
+  if(n===2){
+    if(num("eski_fond")<=0){toast("Amaldagi ustav fondini kiriting","err");mark("eski_fond");return false}
+    if(num("hissa")<=0){toast("Qo'shimcha hissa summasini kiriting","err");mark("hissa");return false}
+    if(num("muddat_son")<=0){toast("Muddatni kiriting","err");mark("muddat_son");return false}
+    if(!need("qaror_raqami","Qaror raqami"))return false;
+    if(!need("sana","Qaror sanasi"))return false;
+  }
+  return true;
+}
+
+/* ── faoliyat ro'yxati ── */
+function addFa(val){
+  var d=document.createElement("div");d.className="dli";
+  var i=document.createElement("input");i.className="fi fa-input";i.maxLength=300;i.placeholder="47.11 — Chakana savdo";i.value=val||"";
+  var b=document.createElement("button");b.type="button";b.className="dli-x";b.textContent="✕";b.onclick=function(){d.remove()};
+  d.appendChild(i);d.appendChild(b);$("faList").appendChild(d);
+}
+function getFa(){return[].slice.call(document.querySelectorAll(".fa-input")).map(function(i){return i.value.trim()}).filter(function(v){return v})}
+
+/* ── saqlangan korxonalar ── */
+async function loadEntities(){
+  if(!initData)return;
+  try{
+    var r=await fetch("/api/entities",{headers:{"X-Init-Data":initData}});
+    var j=await r.json();
+    if(!j.ok||!j.items||!j.items.length)return;
+    entities=j.items;
+    var sel=$("savedEntity");
+    entities.forEach(function(e,i){var o=document.createElement("option");o.value=String(i);o.textContent=e.name+(e.stir?" ("+e.stir+")":"");sel.appendChild(o)});
+    $("savedWrap").style.display="block";
+  }catch(e){}
+}
+function fillEntity(){
+  var v=$("savedEntity").value;if(v==="")return;
+  var d=(entities[parseInt(v,10)]||{}).data||{};
+  ["korxona_nomi","korxona_nomi_ru","hudud","stir","yuridik_manzil","kadastr_raqami","asosiy_faoliyat","direktor_fio"].forEach(function(k){$(k).value=d[k]||""});
+  $("faList").innerHTML="";(d.qoshimcha_faoliyat||[]).forEach(function(x){addFa(x)});
+  toast("Korxona ma'lumotlari to'ldirildi","info");
+}
+
+/* ── tasdiqlash oynasi ── */
+function esc(s){return s}
+function showConfirm(){
+  var a=num("eski_fond"),b=num("hissa");
+  var rows=[
+    ["Korxona",gv("korxona_nomi")],["STIR",gv("stir")],["Ishtirokchi",gv("ishtirokchi_fio")],
+    ["Pasport/ID",gv("pasport_seriya_raqam").toUpperCase()],["JShShIR",gv("jshshir")],
+    ["Amaldagi ustav fondi",fmt(a)+" so'm"],["Qo'shimcha hissa",fmt(b)+" so'm"],
+    ["Yangi ustav fondi",fmt(a+b)+" so'm","hl"],["Muddat",gv("muddat_son")+" kalendar kuni"],
+    ["Qaror",gv("qaror_raqami")+" · "+gv("sana")],["Direktor",gv("direktor_fio")]
+  ];
+  var box=$("sumBox");box.innerHTML="";
+  rows.forEach(function(r){
+    var d=document.createElement("div");d.className="sum-row"+(r[2]?" "+r[2]:"");
+    var s1=document.createElement("span");s1.textContent=r[0];
+    var s2=document.createElement("span");s2.textContent=r[1];
+    d.appendChild(s1);d.appendChild(s2);box.appendChild(d);
+  });
+  $("confirmModal").style.display="flex";
+}
+function closeConfirm(){$("confirmModal").style.display="none"}
+
+/* ── yuborish ── */
+async function submitForm(){
+  if(isSubmitting)return;
+  if(!initData){toast("Ilovani bot ichidagi tugma orqali oching","err");closeConfirm();return}
+  isSubmitting=true;var btn=$("goBtn");btn.disabled=true;btn.textContent="⏳ Yuborilmoqda...";
+  var data={
+    korxona_nomi:gv("korxona_nomi"),korxona_nomi_ru:gv("korxona_nomi_ru"),hudud:gv("hudud"),stir:gv("stir"),
+    yuridik_manzil:gv("yuridik_manzil"),kadastr_raqami:gv("kadastr_raqami"),asosiy_faoliyat:gv("asosiy_faoliyat"),
+    qoshimcha_faoliyat:getFa(),direktor_fio:gv("direktor_fio"),qaror_raqami:gv("qaror_raqami"),sana:gv("sana"),
+    ishtirokchi_fio:gv("ishtirokchi_fio"),hujjat_turi:$("hujjat_turi").value,pasport_seriya_raqam:gv("pasport_seriya_raqam").toUpperCase(),
+    pasport_berilgan_sana:gv("pasport_berilgan_sana"),pasport_bergan_organ:gv("pasport_bergan_organ"),tugilgan_sana:gv("tugilgan_sana"),
+    jshshir:gv("jshshir"),ishtirokchi_manzil:gv("ishtirokchi_manzil"),
+    eski_fond:num("eski_fond"),hissa:num("hissa"),muddat_son:num("muddat_son")
+  };
+  try{
+    var c=new AbortController();var tmr=setTimeout(function(){c.abort()},60000);
+    var res=await fetch("/submit_ustav",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:initData,data:data}),signal:c.signal});
+    clearTimeout(tmr);
+    var j=await res.json();
+    if(j.ok){
+      document.body.innerHTML='<div class="suc"><div class="suc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div><h2>Yuborildi!</h2><p>Telegram\'ga qayting.<br>Namuna bir necha soniyada keladi.</p></div>';
+      try{setTimeout(function(){window.Telegram.WebApp.close()},1800)}catch(e){}
+    }else{
+      toast(j.error||"Xatolik yuz berdi","err");closeConfirm();
+      btn.disabled=false;btn.textContent="✓ To'g'ri, yuborish";isSubmitting=false;
+    }
+  }catch(e){
+    toast(e.name==="AbortError"?"So'rov vaqti tugadi. Qayta urining.":"Aloqa xatosi. Qayta urining.","err");
+    btn.disabled=false;btn.textContent="✓ To'g'ri, yuborish";isSubmitting=false;
+  }
+}
+
+/* ── suhbatdan (AI) oldindan to'ldirish ── */
+async function loadDraft(){
+  if(!initData||location.search.indexOf("draft=1")<0)return;
+  try{
+    var r=await fetch("/api/draft",{headers:{"X-Init-Data":initData}});
+    var j=await r.json();
+    if(!j.ok||!j.data)return;
+    var d=j.data;
+    ["korxona_nomi","korxona_nomi_ru","hudud","stir","yuridik_manzil","kadastr_raqami","asosiy_faoliyat","direktor_fio","ishtirokchi_fio","qaror_raqami","sana","muddat_son"].forEach(function(k){if(d[k]!==undefined&&d[k]!==null)$(k).value=String(d[k])});
+    if(d.eski_fond){$("eski_fond").value=String(d.eski_fond);money($("eski_fond"))}
+    if(d.hissa){$("hissa").value=String(d.hissa);money($("hissa"))}
+    $("faList").innerHTML="";(d.qoshimcha_faoliyat||[]).forEach(function(x){addFa(x)});
+    calcTotal();
+    toast("Suhbatdagi ma'lumotlar to'ldirildi. Tekshiring.","info");
+  }catch(e){}
+}
+
+/* ── boshlash ── */
+(function(){
+  var d=new Date();var p=function(n){return n<10?"0"+n:""+n};
+  $("sana").value=d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+  $("confirmModal").addEventListener("click",function(e){if(e.target===this)closeConfirm()});
+  loadEntities();
+  loadDraft();
+})();
+</script>
+</body>
+</html>
