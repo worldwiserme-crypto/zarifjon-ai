@@ -7,15 +7,25 @@ from datetime import date, datetime, timedelta
 
 from docgen import clean_text, number_to_words, fmt_sum
 
-STR_FIELDS = {"korxona_nomi": 150, "hudud": 100, "direktor_fio": 150, "qaror_raqami": 30}
+STR_FIELDS = {"korxona_nomi": 150, "hudud": 100, "direktor_fio": 150, "qaror_raqami": 30,
+              "ishtirokchi_fio": 150, "yuridik_manzil": 300, "kadastr_raqami": 50, "asosiy_faoliyat": 300}
 INT_FIELDS = ("eski_fond", "yangi_fond", "hissa", "muddat_son")
-ALL_FIELDS = ("korxona_nomi", "hudud", "direktor_fio", "qaror_raqami", "sana",
+LIST_FIELDS = ("qoshimcha_faoliyat",)
+NAME_FIELDS = ("korxona_nomi", "direktor_fio", "ishtirokchi_fio")        # gapda borligi tekshiriladi
+PERSON_FIELDS = ("direktor_fio", "ishtirokchi_fio")                      # kamida 2 so'z
+ALL_FIELDS = ("korxona_nomi", "stir", "hudud", "yuridik_manzil", "kadastr_raqami", "asosiy_faoliyat",
+              "qoshimcha_faoliyat", "ishtirokchi_fio", "direktor_fio", "qaror_raqami", "sana",
               "eski_fond", "yangi_fond", "hissa", "muddat_son")
 LABELS = {
-    "korxona_nomi": "Korxona nomi", "hudud": "Hudud", "direktor_fio": "Direktor F.I.Sh.",
-    "qaror_raqami": "Qaror raqami", "sana": "Qaror sanasi", "eski_fond": "Amaldagi ustav fondi",
-    "yangi_fond": "Yangi ustav fondi", "hissa": "Qo'shimcha hissa", "muddat_son": "Muddat",
+    "korxona_nomi": "Korxona nomi", "stir": "STIR", "hudud": "Hudud", "yuridik_manzil": "Yuridik manzil",
+    "kadastr_raqami": "Kadastr raqami", "asosiy_faoliyat": "Asosiy faoliyat turi",
+    "qoshimcha_faoliyat": "Qo'shimcha faoliyat", "ishtirokchi_fio": "Ta'sischi F.I.Sh.",
+    "direktor_fio": "Direktor F.I.Sh.", "qaror_raqami": "Qaror raqami", "sana": "Qaror sanasi",
+    "eski_fond": "Amaldagi ustav fondi", "yangi_fond": "Yangi ustav fondi", "hissa": "Qo'shimcha hissa",
+    "muddat_son": "Muddat",
 }
+# Chatda HECH QACHON olinmaydi (faqat formada): pasport seriya/raqami, JShShIR, pasport berilgan sana/organ,
+# tug'ilgan sana, ishtirokchining yashash manzili.
 DEFAULT_MUDDAT = 30
 
 
@@ -107,15 +117,37 @@ def sanitize(obj: dict, text: str, today: date | None = None) -> tuple[dict, lis
             v = clean_company(v)
         if not v:
             continue
-        if k in ("korxona_nomi", "direktor_fio") and not grounded_name(v, text):
+        if k in NAME_FIELDS and not grounded_name(v, text):
             notes.append(f"{LABELS[k]} gapda topilmadi, qayta ayting")
             continue
-        if k == "direktor_fio" and len(v.split()) < 2:
-            notes.append("Direktor: familiya va ismni to'liq ayting")
+        if k in PERSON_FIELDS and len(v.split()) < 2:
+            notes.append(f"{LABELS[k]}: familiya va ismni to'liq ayting")
             continue
         if k == "qaror_raqami" and (not any(c.isdigit() for c in v) or not has_number_signal(text)):
             continue
+        if k == "kadastr_raqami" and not any(c.isdigit() for c in v):
+            continue
         out[k] = v
+
+    stir = obj.get("stir")
+    if isinstance(stir, str) and stir.strip():
+        digits = re.sub(r"\D", "", stir)
+        if len(digits) == 9 and has_number_signal(text):
+            out["stir"] = digits
+        else:
+            notes.append("STIR aniq 9 ta raqam bo'lishi kerak, qayta ayting")
+
+    for k in LIST_FIELDS:
+        items = obj.get(k)
+        if isinstance(items, list):
+            cleaned = []
+            for it in items[:20]:
+                if isinstance(it, str):
+                    t = clean_text(it, 300)
+                    if t and t not in cleaned:
+                        cleaned.append(t)
+            if cleaned:
+                out[k] = cleaned
 
     for k in INT_FIELDS:
         v = obj.get(k)
@@ -143,10 +175,19 @@ def sanitize(obj: dict, text: str, today: date | None = None) -> tuple[dict, lis
 
 # ───────────── BIRLASHTIRISH VA HISOBLASH ─────────────
 def merge(state: dict, new: dict) -> list[str]:
-    """Yangi faktlarni qoralamaga qo'shadi (oxirgi aytilgani ustun). O'zgargan kalitlarni qaytaradi."""
+    """Yangi faktlarni qoralamaga qo'shadi (oxirgi aytilgani ustun; ro'yxatlar birlashadi).
+    O'zgargan kalitlarni qaytaradi."""
     changed = []
     for k in ALL_FIELDS:
-        if k in new and new[k] is not None and state.get(k) != new[k]:
+        if k not in new or new[k] in (None, [], ""):
+            continue
+        if k in LIST_FIELDS:
+            cur = list(state.get(k) or [])
+            add = [x for x in new[k] if x not in cur]
+            if add:
+                state[k] = cur + add
+                changed.append(k)
+        elif state.get(k) != new[k]:
             state[k] = new[k]
             changed.append(k)
     return changed
@@ -156,6 +197,7 @@ def build_view(state: dict, today: date | None = None) -> dict:
     """Qoralamadan yakuniy ko'rinish: hisoblangan summalar, standart qiymatlar, ziddiyat."""
     today = today or date.today()
     v = {k: state.get(k) for k in ALL_FIELDS}
+    v["qoshimcha_faoliyat"] = list(v.get("qoshimcha_faoliyat") or [])
     computed, conflict = set(), None
     e, y, h = v["eski_fond"], v["yangi_fond"], v["hissa"]
 
@@ -187,7 +229,8 @@ def missing(view: dict) -> tuple[list[str], list[str]]:
     """(majburiy yetishmaydigan, so'raladigan qo'shimcha) maydon nomlari."""
     v = view["v"]
     critical = [k for k in ("korxona_nomi", "eski_fond", "hissa") if not v.get(k)]
-    extra = [k for k in ("direktor_fio", "qaror_raqami", "hudud") if not v.get(k)]
+    extra = [k for k in ("ishtirokchi_fio", "direktor_fio", "qaror_raqami", "hudud", "yuridik_manzil",
+                         "stir", "asosiy_faoliyat") if not v.get(k)]
     return critical, extra
 
 
@@ -212,12 +255,18 @@ def _money(n: int) -> str:
     return f"<b>{fmt_sum(n)} so'm</b> <i>({html.escape(number_to_words(n))})</i>"
 
 
-def render_summary(view: dict, entity_stir: str | None = None) -> str:
+def render_summary(view: dict, entity_name: str | None = None) -> str:
     v, comp, dflt = view["v"], view["computed"], view["defaults"]
     esc = html.escape
     lines = []
     if v["korxona_nomi"]:
-        lines.append(f"• Korxona: <b>{esc(v['korxona_nomi'])}</b>" + (f" (STIR {esc(entity_stir)}, saqlangan)" if entity_stir else ""))
+        lines.append(f"• Korxona: <b>{esc(v['korxona_nomi'])}</b>" + (" <i>(saqlangan korxona)</i>" if entity_name else ""))
+    if v["stir"]:
+        lines.append(f"• STIR: <b>{esc(v['stir'])}</b>")
+    if v["ishtirokchi_fio"]:
+        lines.append(f"• Ta'sischi: <b>{esc(v['ishtirokchi_fio'])}</b>")
+    if v["direktor_fio"]:
+        lines.append(f"• Direktor: <b>{esc(v['direktor_fio'])}</b>")
     if v["eski_fond"]:
         lines.append(f"• Amaldagi ustav fondi: {_money(v['eski_fond'])}" + (" <i>(hisoblandi)</i>" if "eski_fond" in comp else ""))
     if v["hissa"]:
@@ -227,10 +276,16 @@ def render_summary(view: dict, entity_stir: str | None = None) -> str:
     if v["qaror_raqami"]:
         lines.append(f"• Qaror raqami: <b>{esc(v['qaror_raqami'])}</b>")
     lines.append(f"• Qaror sanasi: <b>{esc(v['sana'])}</b>" + (" <i>(bugun, standart)</i>" if "sana" in dflt else ""))
-    if v["direktor_fio"]:
-        lines.append(f"• Direktor: <b>{esc(v['direktor_fio'])}</b>")
     if v["hudud"]:
         lines.append(f"• Hudud: <b>{esc(v['hudud'])}</b>")
+    if v["yuridik_manzil"]:
+        lines.append(f"• Yuridik manzil: <b>{esc(v['yuridik_manzil'])}</b>")
+    if v["kadastr_raqami"]:
+        lines.append(f"• Kadastr: <b>{esc(v['kadastr_raqami'])}</b>")
+    if v["asosiy_faoliyat"]:
+        lines.append(f"• Asosiy faoliyat: <b>{esc(v['asosiy_faoliyat'])}</b>")
+    if v["qoshimcha_faoliyat"]:
+        lines.append("• Qo'shimcha faoliyat: " + "; ".join(f"<b>{esc(x)}</b>" for x in v["qoshimcha_faoliyat"]))
     lines.append(f"• Muddat: <b>{v['muddat_son']} kun</b>" + (" <i>(standart)</i>" if "muddat_son" in dflt else ""))
     return "\n".join(lines)
 
@@ -241,13 +296,15 @@ def form_prefill(draft: dict, today: date | None = None) -> dict:
     v = view["v"]
     ent = draft.get("entity") or {}
     out = {
-        "korxona_nomi": v["korxona_nomi"], "hudud": v["hudud"] or ent.get("hudud"),
+        "korxona_nomi": v["korxona_nomi"], "korxona_nomi_ru": ent.get("korxona_nomi_ru"),
+        "stir": v["stir"] or ent.get("stir"), "hudud": v["hudud"] or ent.get("hudud"),
+        "yuridik_manzil": v["yuridik_manzil"] or ent.get("yuridik_manzil"),
+        "kadastr_raqami": v["kadastr_raqami"] or ent.get("kadastr_raqami"),
+        "asosiy_faoliyat": v["asosiy_faoliyat"] or ent.get("asosiy_faoliyat"),
+        "qoshimcha_faoliyat": v["qoshimcha_faoliyat"] or ent.get("qoshimcha_faoliyat") or [],
+        "ishtirokchi_fio": v["ishtirokchi_fio"],
         "direktor_fio": v["direktor_fio"] or ent.get("direktor_fio"),
         "qaror_raqami": v["qaror_raqami"], "sana": v["sana"],
         "eski_fond": v["eski_fond"], "hissa": v["hissa"], "muddat_son": v["muddat_son"],
-        "korxona_nomi_ru": ent.get("korxona_nomi_ru"), "stir": ent.get("stir"),
-        "yuridik_manzil": ent.get("yuridik_manzil"), "kadastr_raqami": ent.get("kadastr_raqami"),
-        "asosiy_faoliyat": ent.get("asosiy_faoliyat"),
-        "qoshimcha_faoliyat": ent.get("qoshimcha_faoliyat") or [],
     }
     return {k: val for k, val in out.items() if val not in (None, "")}
