@@ -34,9 +34,16 @@ SCHEMA = {
         "yangi_fond": _nullable("integer"),
         "hissa": _nullable("integer"),
         "muddat_son": _nullable("integer"),
+        "ishtirokchi_fio": _nullable("string"),
+        "stir": _nullable("string"),
+        "yuridik_manzil": _nullable("string"),
+        "kadastr_raqami": _nullable("string"),
+        "asosiy_faoliyat": _nullable("string"),
+        "qoshimcha_faoliyat": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["intent", "korxona_nomi", "hudud", "direktor_fio", "qaror_raqami", "sana",
-                 "eski_fond", "yangi_fond", "hissa", "muddat_son"],
+                 "eski_fond", "yangi_fond", "hissa", "muddat_son", "ishtirokchi_fio", "stir",
+                 "yuridik_manzil", "kadastr_raqami", "asosiy_faoliyat", "qoshimcha_faoliyat"],
     "additionalProperties": False,
 }
 
@@ -52,6 +59,13 @@ Rules:
 - "hozirgi/amaldagi ustav fondi N": eski_fond = N. "ustav fondini N ga/gacha oshiramiz": yangi_fond = N.
 - korxona_nomi: only the company name, without "MChJ" or quotes, keep Latin spelling as spoken.
 - direktor_fio: full name as "Familiya Ism Otasining ismi" in Latin, no titles.
+- ishtirokchi_fio: the sole founder/participant of the LLC. Words that mean this person: ta'sischi, muassis, yagona ishtirokchi, uchastnik, учредитель. Full name as "Familiya Ism Otasining ismi". If the user says the director is the same person (e.g. "o'zi direktor", "ta'sischi va direktor ..."), fill BOTH ishtirokchi_fio and direktor_fio with that name. Never put the founder's name into direktor_fio unless the user says he/she is the director too.
+- If a founder is leaving, joining or transferring a share, set intent to "boshqa_amal".
+- stir: the company's tax ID (STIR / INN), exactly 9 digits as a string, only if clearly stated.
+- yuridik_manzil: the company's legal/postal address as stated. kadastr_raqami: the cadastral number as stated.
+- asosiy_faoliyat: the company's main activity, with the OKED/IFUT code if stated (e.g. "41.20 — Turar-joy va noturar-joy binolarini qurish").
+- qoshimcha_faoliyat: array of additional activities the user listed; empty array if none were stated.
+- Never put a person's home address, birth date or document details anywhere.
 - hudud: city or district, with "shahri" / "tumani" if stated or clearly meant.
 - qaror_raqami: the decision number as a string (e.g. "5", "01/2026").
 - sana: ISO date YYYY-MM-DD. If the year is not said, use today's year. "bugun" = today.
